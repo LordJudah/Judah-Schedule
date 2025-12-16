@@ -5,7 +5,7 @@ import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { google } from "googleapis";
 import { storage } from "./storage";
-import { type User, insertContentSchema } from "@shared/schema";
+import { type User as AppUser, insertContentSchema } from "@shared/schema";
 import { z } from "zod";
 
 // Environment variables
@@ -24,42 +24,44 @@ const CALLBACK_URL = process.env.NODE_ENV === "production"
 // Extend Express Request type
 declare global {
   namespace Express {
-    interface User extends User {}
+    interface User extends AppUser {}
   }
 }
 
-// Configure Passport
-passport.use(
-  new GoogleStrategy(
-    {
-      clientID: GOOGLE_CLIENT_ID,
-      clientSecret: GOOGLE_CLIENT_SECRET,
-      callbackURL: CALLBACK_URL,
-      scope: [
-        "profile",
-        "email",
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive.file",
-      ],
-    },
-    async (accessToken, refreshToken, profile, done) => {
-      try {
-        const user: User = {
-          id: profile.id,
-          email: profile.emails?.[0]?.value || "",
-          name: profile.displayName,
-          picture: profile.photos?.[0]?.value,
-          accessToken,
-          refreshToken,
-        };
-        await storage.setUser(user);
-        return done(null, user);
-      } catch (error) {
-        return done(error as Error);
+// Configure Passport (only if credentials are available)
+if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET) {
+  passport.use(
+    new GoogleStrategy(
+      {
+        clientID: GOOGLE_CLIENT_ID,
+        clientSecret: GOOGLE_CLIENT_SECRET,
+        callbackURL: CALLBACK_URL,
+        scope: [
+          "profile",
+          "email",
+          "https://www.googleapis.com/auth/spreadsheets",
+          "https://www.googleapis.com/auth/drive.file",
+        ],
+      },
+      async (accessToken, refreshToken, profile, done) => {
+        try {
+          const user: AppUser = {
+            id: profile.id,
+            email: profile.emails?.[0]?.value || "",
+            name: profile.displayName,
+            picture: profile.photos?.[0]?.value,
+            accessToken,
+            refreshToken,
+          };
+          await storage.setUser(user);
+          return done(null, user);
+        } catch (error) {
+          return done(error as Error);
+        }
       }
-    }
-  )
-);
+    )
+  );
+}
 
 passport.serializeUser((user, done) => {
   done(null, user.id);

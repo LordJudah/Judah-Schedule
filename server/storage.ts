@@ -1,23 +1,23 @@
-import { type User } from "@shared/schema";
+import { type User as AppUser } from "@shared/schema";
 
 // Storage interface for user sessions (in-memory for simplicity)
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  setUser(user: User): Promise<void>;
+  getUser(id: string): Promise<AppUser | undefined>;
+  setUser(user: AppUser): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+  private users: Map<string, AppUser>;
 
   constructor() {
     this.users = new Map();
   }
 
-  async getUser(id: string): Promise<User | undefined> {
+  async getUser(id: string): Promise<AppUser | undefined> {
     return this.users.get(id);
   }
 
-  async setUser(user: User): Promise<void> {
+  async setUser(user: AppUser): Promise<void> {
     this.users.set(user.id, user);
   }
 }
