@@ -1,16 +1,34 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths } from "date-fns";
-import { mockPosts } from "@/lib/mockData";
+import { Post } from "@/lib/mockData";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
+import { api } from "@/services/api";
 
 export function CalendarView() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    const loadPosts = async () => {
+      setIsLoading(true);
+      try {
+        const data = await api.getPosts();
+        setPosts(data);
+      } catch (error) {
+        console.error("Failed to fetch posts", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    loadPosts();
+  }, []);
 
   const days = eachDayOfInterval({
     start: startOfMonth(currentMonth),
@@ -28,9 +46,17 @@ export function CalendarView() {
   const handlePostClick = (post: any) => {
     toast({
       title: post.title,
-      description: `Scheduled for ${post.platform} on ${format(new Date(post.scheduledDate), "MMM d, h:mm a")}`,
+      description: `Scheduled for ${post.platform} on ${format(new Date(post.scheduledDateTime), "MMM d, h:mm a")}`,
     });
   };
+
+  if (isLoading) {
+     return (
+       <div className="flex items-center justify-center h-full">
+         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+       </div>
+     );
+   }
 
   return (
     <div className="space-y-6 h-full flex flex-col">
@@ -67,8 +93,8 @@ export function CalendarView() {
 
         {/* Days */}
         {days.map((day) => {
-          const dayPosts = mockPosts.filter(post => 
-            isSameDay(new Date(post.scheduledDate), day)
+          const dayPosts = posts.filter(post => 
+            isSameDay(new Date(post.scheduledDateTime), day)
           );
           const isToday = isSameDay(day, new Date());
 
@@ -100,9 +126,9 @@ export function CalendarView() {
               <div className="flex-1 flex flex-col gap-1 overflow-y-auto max-h-[120px]">
                 {dayPosts.map(post => (
                   <div 
-                    key={post.id}
+                    key={post.queueId}
                     className="text-xs p-1.5 rounded bg-secondary/80 border border-transparent hover:border-primary/30 truncate cursor-pointer transition-colors"
-                    title={post.title}
+                    title={post.title || post.prompt}
                     onClick={(e) => {
                       e.stopPropagation();
                       handlePostClick(post);
@@ -110,10 +136,11 @@ export function CalendarView() {
                   >
                     <div className="flex items-center gap-1.5">
                       <div className={cn("w-1.5 h-1.5 rounded-full shrink-0", 
-                        post.status === 'published' ? 'bg-green-500' : 
-                        post.status === 'scheduled' ? 'bg-blue-500' : 'bg-gray-400'
+                        post.status === 'posted' ? 'bg-[#4ade80]' : 
+                        post.status === 'pending' ? 'bg-[#facc15]' :
+                        post.status === 'failed' ? 'bg-[#ef4444]' : 'bg-[#3b82f6]'
                       )} />
-                      <span className="truncate font-medium">{post.title}</span>
+                      <span className="truncate font-medium">{post.title || post.prompt}</span>
                     </div>
                   </div>
                 ))}

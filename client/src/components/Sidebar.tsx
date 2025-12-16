@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 export function Sidebar() {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
 
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -20,6 +20,10 @@ export function Sidebar() {
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
+
+  const handleSignOut = () => {
+    setLocation("/auth");
+  };
 
   return (
     <aside className="w-64 border-r border-border bg-card flex flex-col h-screen sticky top-0">
@@ -36,26 +40,27 @@ export function Sidebar() {
           const isActive = location === item.href;
           
           return (
-            <Link key={item.href} href={item.href}>
-              <a className={cn(
-                "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group",
-                isActive 
-                  ? "bg-primary/10 text-primary font-medium" 
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}>
-                <Icon size={18} className={cn(
-                  "transition-colors",
-                  isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
-                )} />
-                {item.label}
-              </a>
+            <Link key={item.href} href={item.href} className={cn(
+              "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group cursor-pointer",
+              isActive 
+                ? "bg-primary/10 text-primary font-medium" 
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            )}>
+              <Icon size={18} className={cn(
+                "transition-colors",
+                isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+              )} />
+              {item.label}
             </Link>
           );
         })}
       </nav>
 
       <div className="p-4 border-t border-border/40">
-        <button className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors w-full text-left">
+        <button 
+          onClick={handleSignOut}
+          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors w-full text-left"
+        >
           <LogOut size={18} />
           <span>Sign Out</span>
         </button>

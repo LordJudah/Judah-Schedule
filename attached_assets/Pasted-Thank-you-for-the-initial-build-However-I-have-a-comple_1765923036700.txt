@@ -1,0 +1,140 @@
+Thank you for the initial build! However, I have a complete backend system already built that needs to be integrated. The current app needs to be updated to connect to my existing Google Sheets content calendar and n8n automation workflows.
+
+CRITICAL CHANGES NEEDED:
+
+1. REPLACE THE MOCK DATA SYSTEM
+Current: You're using local state/draft storage
+Required: Must read/write to Google Sheets via the backend API I provided
+
+2. INTEGRATE THE BACKEND I PROVIDED
+I have a complete Express.js backend (server.js) that includes:
+- Google OAuth authentication
+- Google Sheets API integration
+- Google Drive file uploads
+- n8n webhook triggers for publishing
+
+FILE: server.js (I'll provide this)
+This backend must be used instead of any mock/local storage.
+
+3. UPDATE THE FRONTEND API CALLS
+Current: Saving to local state
+Required: Use the API service I provided (src/services/api.js)
+
+All actions must call these endpoints:
+- GET /api/content → fetch from Google Sheets
+- POST /api/content → add to Google Sheets
+- PUT /api/content/:queueId → update in Google Sheets
+- DELETE /api/content/:queueId → delete from Google Sheets
+- POST /api/content/:queueId/publish → trigger n8n workflow
+- POST /api/files/upload → upload to Google Drive
+
+4. AUTHENTICATION FLOW
+Required: Google OAuth 2.0 sign-in
+- User must authenticate with Google
+- Backend uses their credentials to access their Google Sheets
+- No access without authentication
+
+Add sign-in screen with:
+"Sign in with Google" button → /auth/google
+
+5. PLATFORM FIELDS
+Your current platforms don't match my workflow.
+Required platforms:
+- multi (posts to all platforms)
+- instagram
+- youtube
+- facebook
+
+Remove: Twitter, TikTok (or add them later if needed)
+
+6. REQUIRED DATA FIELDS
+Each post must include these exact fields (matching my Google Sheets):
+- queueId (auto-generated)
+- prompt (text content)
+- scheduledDateTime (ISO format)
+- platform (dropdown: multi, instagram, youtube, facebook)
+- priority (dropdown: low, normal, high, urgent)
+- tags (comma-separated)
+- attachedFileUrls (from Google Drive upload)
+- contentType (dropdown: standard, reel, story, short)
+- customInstructions (optional text)
+- status (pending, processing, posted, failed)
+
+7. FILE UPLOAD INTEGRATION
+Current: Mock drag-and-drop
+Required: 
+- Upload files to Google Drive via POST /api/files/upload
+- Receive fileUrl in response
+- Store fileUrl in attachedFileUrls field
+- Display uploaded file thumbnails
+
+8. STATUS BADGES & VISUAL INDICATORS
+Keep your nice UI but update status colors:
+- pending → Yellow (#facc15)
+- posted → Green (#4ade80)
+- failed → Red (#ef4444)
+- processing → Blue (#3b82f6)
+
+Priority badges:
+- urgent → Red background
+- high → Orange background
+- normal → Gray background
+- low → Light gray background
+
+9. "POST NOW" BUTTON
+This must call: POST /api/content/:queueId/publish
+This triggers my n8n workflow to publish immediately
+Show toast: "Publishing triggered! Check n8n workflow status."
+
+10. ENVIRONMENT VARIABLES
+The app needs these secrets (I'll provide values):
+- GOOGLE_SHEETS_ID
+- GOOGLE_DRIVE_FOLDER_ID
+- N8N_QUEUE_WEBHOOK
+- N8N_PUBLISH_WEBHOOK
+- GOOGLE_CLIENT_ID
+- GOOGLE_CLIENT_SECRET
+- GOOGLE_REDIRECT_URI
+- SESSION_SECRET
+
+11. PACKAGE.JSON DEPENDENCIES
+Ensure these are installed:
+{
+  "express": "^4.18.2",
+  "cors": "^2.8.5",
+  "dotenv": "^16.3.1",
+  "googleapis": "^128.0.0",
+  "multer": "^1.4.5-lts.1",
+  "express-session": "^1.17.3",
+  "passport": "^0.7.0",
+  "passport-google-oauth20": "^2.0.0",
+  "axios": "^1.6.2",
+  "uuid": "^9.0.1"
+}
+
+12. KEEP YOUR GREAT UI/UX
+I love:
+- Your modern design aesthetic
+- The toast notifications
+- The calendar visualization
+- The analytics charts
+
+Please keep these but connect them to the real backend data!
+
+FILES I'LL PROVIDE:
+1. server.js (complete backend)
+2. src/services/api.js (API integration layer)
+3. Updated component examples showing real API calls
+4. Environment variable values
+
+TESTING CHECKLIST:
+After integration, verify:
+□ User can sign in with Google
+□ Posts appear from Google Sheets
+□ New posts save to Google Sheets
+□ File uploads go to Google Drive
+□ "Post Now" triggers n8n webhook
+□ Status updates reflect in Google Sheets
+□ Calendar shows real scheduled dates
+
+Please confirm you understand these requirements and are ready for the backend files.

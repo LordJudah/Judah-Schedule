@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { QueueDashboard } from "@/components/QueueDashboard";
 import { CalendarView } from "@/components/CalendarView";
@@ -7,8 +7,20 @@ import { Analytics } from "@/components/Analytics";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
+import AuthPage from "@/pages/auth";
 
 function App() {
+  const [location] = useLocation();
+
+  if (location === "/auth") {
+    return (
+      <TooltipProvider>
+        <AuthPage />
+        <Toaster />
+      </TooltipProvider>
+    );
+  }
+
   return (
     <TooltipProvider>
       <div className="flex min-h-screen bg-background text-foreground font-sans">
@@ -20,6 +32,7 @@ function App() {
               <Route path="/calendar" component={CalendarView} />
               <Route path="/create" component={AddContentForm} />
               <Route path="/analytics" component={Analytics} />
+              <Route path="/auth" component={AuthPage} />
               <Route component={NotFound} />
             </Switch>
           </div>

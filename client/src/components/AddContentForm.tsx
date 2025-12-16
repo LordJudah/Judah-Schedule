@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { platforms } from "@/lib/mockData";
+import { platforms, priorities, contentTypes } from "@/lib/mockData";
 import { CalendarIcon, UploadCloud, X, Loader2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -29,50 +29,86 @@ import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
+import { api } from "@/services/api";
 
 const formSchema = z.object({
-  title: z.string().min(2, {
-    message: "Title must be at least 2 characters.",
+  prompt: z.string().min(5, {
+    message: "Content prompt must be at least 5 characters.",
   }),
-  platform: z.string({
-    required_error: "Please select a platform.",
-  }),
-  content: z.string().min(10, {
-    message: "Content must be at least 10 characters.",
-  }),
-  scheduledDate: z.date({
+  platform: z.enum(["multi", "instagram", "youtube", "facebook"]),
+  contentType: z.enum(["standard", "reel", "story", "short"]),
+  priority: z.enum(["low", "normal", "high", "urgent"]),
+  scheduledDateTime: z.date({
     required_error: "A date is required.",
   }),
+  tags: z.string().optional(),
+  customInstructions: z.string().optional(),
 });
 
 export function AddContentForm() {
   const [file, setFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const { toast } = useToast();
   const [, setLocation] = useLocation();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      title: "",
-      content: "",
+      prompt: "",
+      platform: "multi",
+      contentType: "standard",
+      priority: "normal",
+      tags: "",
+      customInstructions: "",
     },
   });
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
+  const handleAddPost = async (values: z.infer<typeof formSchema>) => {
     setIsSubmitting(true);
-    
-    // Simulate API call
-    setTimeout(() => {
-      console.log(values);
-      setIsSubmitting(false);
+    try {
+      let uploadedFileUrl = "";
+      
+      if (file) {
+        setIsUploading(true);
+        // Simulate uploading to Google Drive
+        uploadedFileUrl = await api.uploadFile(file);
+        setIsUploading(false);
+      }
+
+      const postData = {
+        prompt: values.prompt,
+        platform: values.platform,
+        contentType: values.contentType,
+        priority: values.priority,
+        scheduledDateTime: values.scheduledDateTime.toISOString(),
+        tags: values.tags ? values.tags.split(",").map(t => t.trim()) : [],
+        customInstructions: values.customInstructions,
+        attachedFileUrls: uploadedFileUrl ? [uploadedFileUrl] : [],
+        // UI Helpers
+        title: values.prompt.substring(0, 30) + "..."
+      };
+
+      await api.addContent(postData as any);
+      
       toast({
         title: "Post Scheduled",
-        description: `"${values.title}" has been added to your queue for ${format(values.scheduledDate, "PPP")}.`,
+        description: `Added to Google Sheets queue.`,
+        variant: "default",
       });
+      
       setLocation("/");
-    }, 1500);
-  }
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to schedule post",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSubmitting(false);
+      setIsUploading(false);
+    }
+  };
 
   const handleFileDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -84,25 +120,12 @@ export function AddContentForm() {
     <div className="max-w-2xl mx-auto pb-12">
       <div className="mb-8">
         <h1 className="text-3xl font-display font-bold text-foreground">Create Post</h1>
-        <p className="text-muted-foreground mt-1">Draft and schedule new content.</p>
+        <p className="text-muted-foreground mt-1">Add content to your Google Sheets calendar.</p>
       </div>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 bg-card p-6 rounded-xl border border-border shadow-sm">
-          <FormField
-            control={form.control}
-            name="title"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Title</FormLabel>
-                <FormControl>
-                  <Input placeholder="E.g., Product Launch Teaser" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
+        <form onSubmit={form.handleSubmit(handleAddPost)} className="space-y-6 bg-card p-6 rounded-xl border border-border shadow-sm">
+          
           <div className="grid grid-cols-2 gap-6">
             <FormField
               control={form.control}
@@ -131,7 +154,77 @@ export function AddContentForm() {
 
             <FormField
               control={form.control}
-              name="scheduledDate"
+              name="contentType"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Content Type</FormLabel>
+                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select type" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {contentTypes.map((type) => (
+                        <SelectItem key={type.id} value={type.id}>
+                          {type.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+
+          <FormField
+            control={form.control}
+            name="prompt"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Content Prompt / Caption</FormLabel>
+                <FormControl>
+                  <Textarea
+                    placeholder="What should this post be about?"
+                    className="min-h-[100px] resize-y"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <div className="grid grid-cols-2 gap-6">
+            <FormField
+              control={form.control}
+              name="priority"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Priority</FormLabel>
+                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select priority" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {priorities.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="scheduledDateTime"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Schedule Date</FormLabel>
@@ -174,14 +267,28 @@ export function AddContentForm() {
 
           <FormField
             control={form.control}
-            name="content"
+            name="tags"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Content / Caption</FormLabel>
+                <FormLabel>Tags (comma separated)</FormLabel>
+                <FormControl>
+                  <Input placeholder="tech, ai, tutorial" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="customInstructions"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Custom Instructions (Optional)</FormLabel>
                 <FormControl>
                   <Textarea
-                    placeholder="Write your caption here..."
-                    className="min-h-[120px] resize-y"
+                    placeholder="Specific notes for the AI or editor..."
+                    className="h-20 resize-y"
                     {...field}
                   />
                 </FormControl>
@@ -191,7 +298,7 @@ export function AddContentForm() {
           />
 
           <div className="space-y-2">
-            <FormLabel>Media Attachment</FormLabel>
+            <FormLabel>Google Drive Attachment</FormLabel>
             <div 
               className={cn(
                 "border-2 border-dashed border-border rounded-lg p-8 text-center transition-colors hover:bg-muted/50 cursor-pointer",
@@ -233,7 +340,7 @@ export function AddContentForm() {
                     <span className="font-semibold text-primary">Click to upload</span> or drag and drop
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    SVG, PNG, JPG or MP4 (max. 50MB)
+                    Files will be uploaded to Google Drive
                   </p>
                 </div>
               )}
@@ -241,21 +348,14 @@ export function AddContentForm() {
           </div>
 
           <div className="flex justify-end gap-3 pt-4">
-            <Button 
-              type="button" 
-              variant="outline"
-              onClick={() => toast({ title: "Draft Saved", description: "Your post has been saved to drafts." })}
-            >
-              Save Draft
-            </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Scheduling...
+                  {isUploading ? "Uploading..." : "Saving..."}
                 </>
               ) : (
-                "Schedule Post"
+                "Save to Google Sheets"
               )}
             </Button>
           </div>

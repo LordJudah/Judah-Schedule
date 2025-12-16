@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { mockPosts, platforms } from "@/lib/mockData";
+import { useState, useEffect } from "react";
+import { Post, platforms, priorities } from "@/lib/mockData";
 import { cn, formatDate, formatTime } from "@/lib/utils";
+import { api } from "@/services/api";
 import { 
   MoreHorizontal, 
   Clock, 
@@ -10,7 +11,9 @@ import {
   Trash2,
   Send,
   Filter,
-  Copy
+  Loader2,
+  AlertTriangle,
+  Play
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -23,60 +26,130 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { useLocation } from "wouter";
 
 export function QueueDashboard() {
   const [filter, setFilter] = useState("all");
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
+
+  const fetchPosts = async () => {
+    setIsLoading(true);
+    try {
+      const data = await api.getPosts();
+      setPosts(data);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to load posts",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPosts();
+  }, []);
 
   const filteredPosts = filter === "all" 
-    ? mockPosts 
-    : mockPosts.filter(p => p.status === filter);
+    ? posts 
+    : posts.filter(p => p.status === filter);
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case "published": return <CheckCircle2 size={16} className="text-green-500" />;
-      case "scheduled": return <Clock size={16} className="text-blue-500" />;
-      case "failed": return <AlertCircle size={16} className="text-red-500" />;
+      case "posted": return <CheckCircle2 size={16} className="text-[#4ade80]" />;
+      case "pending": return <Clock size={16} className="text-[#facc15]" />;
+      case "processing": return <Loader2 size={16} className="text-[#3b82f6] animate-spin" />;
+      case "failed": return <AlertCircle size={16} className="text-[#ef4444]" />;
       default: return <FileEdit size={16} className="text-gray-400" />;
     }
   };
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case "published": return "bg-green-500/10 text-green-700 border-green-200";
-      case "scheduled": return "bg-blue-500/10 text-blue-700 border-blue-200";
-      case "failed": return "bg-red-500/10 text-red-700 border-red-200";
+      case "posted": return "bg-[#4ade80]/10 text-[#4ade80] border-[#4ade80]/20";
+      case "pending": return "bg-[#facc15]/10 text-yellow-700 border-[#facc15]/20";
+      case "processing": return "bg-[#3b82f6]/10 text-[#3b82f6] border-[#3b82f6]/20";
+      case "failed": return "bg-[#ef4444]/10 text-[#ef4444] border-[#ef4444]/20";
       default: return "bg-gray-100 text-gray-700 border-gray-200";
     }
   };
 
-  const handleAction = (action: string, postTitle: string) => {
-    toast({
-      title: `${action} Successful`,
-      description: `Action performed on "${postTitle}"`,
-    });
+  const getPriorityBadge = (priority: string) => {
+    const p = priorities.find(p => p.id === priority) || priorities[0];
+    return (
+      <Badge variant="outline" className={cn("text-[10px] h-5 px-1.5 border-0", p.color)}>
+        {p.name}
+      </Badge>
+    );
   };
+
+  const handleDelete = async (id: string, title: string) => {
+    try {
+      await api.deletePost(id);
+      setPosts(posts.filter(p => p.queueId !== id));
+      toast({
+        title: "Deleted",
+        description: `"${title}" has been removed from Google Sheets.`,
+      });
+    } catch (error) {
+      toast({ title: "Error", description: "Could not delete post", variant: "destructive" });
+    }
+  };
+
+  const handlePostNow = async (id: string, title: string) => {
+    try {
+      toast({
+        title: "Triggering n8n...",
+        description: "Sending publishing request to n8n webhook.",
+      });
+      
+      await api.publishPost(id);
+      
+      // Optimistic update
+      setPosts(posts.map(p => p.queueId === id ? { ...p, status: "posted" } : p));
+      
+      toast({
+        title: "Success",
+        description: "Publishing triggered! Check n8n workflow status.",
+      });
+    } catch (error) {
+      toast({ title: "Error", description: "Could not trigger publishing", variant: "destructive" });
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-[50vh]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-display font-bold text-foreground">Content Queue</h1>
-          <p className="text-muted-foreground mt-1">Manage your upcoming and published content.</p>
+          <p className="text-muted-foreground mt-1">Manage your Google Sheets content calendar.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="h-9 gap-2">
             <Filter size={16} />
             Filter
           </Button>
-          <Button size="sm" className="h-9" onClick={() => toast({ title: "Processing Queue", description: "Publishing pending items..." })}>
-            Post Now
+          <Button size="sm" className="h-9" onClick={() => setLocation("/create")}>
+            Create New
           </Button>
         </div>
       </div>
 
       <div className="flex gap-2 border-b border-border pb-1">
-        {["all", "scheduled", "published", "draft", "failed"].map((tab) => (
+        {["all", "pending", "processing", "posted", "failed"].map((tab) => (
           <button
             key={tab}
             onClick={() => setFilter(tab)}
@@ -95,43 +168,62 @@ export function QueueDashboard() {
       <div className="grid gap-4">
         {filteredPosts.map((post) => (
           <div 
-            key={post.id} 
+            key={post.queueId} 
             className="group bg-card border border-border rounded-xl p-4 transition-all hover:shadow-md hover:border-primary/20"
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex gap-4">
-                <div className="h-24 w-24 bg-muted rounded-lg overflow-hidden flex-shrink-0 border border-border/50">
-                  {post.mediaUrl ? (
+                <div className="h-24 w-24 bg-muted rounded-lg overflow-hidden flex-shrink-0 border border-border/50 relative">
+                  {post.attachedFileUrls && post.attachedFileUrls.length > 0 ? (
                     <img 
-                      src={post.mediaUrl} 
-                      alt={post.title} 
+                      src={post.attachedFileUrls[0]} 
+                      alt={post.prompt} 
                       className="h-full w-full object-cover transition-transform group-hover:scale-105" 
                     />
                   ) : (
                     <div className="h-full w-full flex items-center justify-center text-muted-foreground bg-secondary/50">
-                      <span className="text-xs font-medium">No Media</span>
+                      <span className="text-xs font-medium">No File</span>
                     </div>
                   )}
+                  {post.contentType === 'reel' || post.contentType === 'short' ? (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                      <Play size={20} className="text-white fill-white" />
+                    </div>
+                  ) : null}
                 </div>
                 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className={cn("capitalize border", getStatusColor(post.status))}>
                       {getStatusIcon(post.status)}
                       <span className="ml-1.5">{post.status}</span>
                     </Badge>
+                    
+                    {getPriorityBadge(post.priority)}
+
                     <Badge variant="secondary" className="capitalize text-xs font-normal">
                       {post.platform}
                     </Badge>
+                    
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
-                      {formatDate(post.scheduledDate)} at {formatTime(post.scheduledDate)}
+                      {formatDate(post.scheduledDateTime)} at {formatTime(post.scheduledDateTime)}
                     </span>
                   </div>
                   
-                  <h3 className="font-semibold text-lg leading-tight">{post.title}</h3>
+                  <h3 className="font-semibold text-lg leading-tight line-clamp-1">{post.title || post.prompt}</h3>
                   <p className="text-sm text-muted-foreground line-clamp-2 max-w-2xl">
-                    {post.content}
+                    {post.prompt}
                   </p>
+                  
+                  {post.tags && post.tags.length > 0 && (
+                    <div className="flex gap-1 mt-1">
+                      {post.tags.slice(0, 3).map((tag, i) => (
+                        <span key={`${tag}-${i}`} className="text-[10px] text-muted-foreground bg-secondary px-1.5 py-0.5 rounded">
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -143,19 +235,16 @@ export function QueueDashboard() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={() => handleAction("Edit", post.title)}>
+                  <DropdownMenuItem onClick={() => toast({ title: "Edit", description: "Editing functionality coming soon" })}>
                     <FileEdit size={14} className="mr-2" /> Edit
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleAction("Duplicate", post.title)}>
-                    <Copy size={14} className="mr-2" /> Duplicate
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleAction("Posted", post.title)}>
+                  <DropdownMenuItem onClick={() => handlePostNow(post.queueId, post.title || "Post")}>
                     <Send size={14} className="mr-2" /> Post Now
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     className="text-destructive focus:text-destructive"
-                    onClick={() => handleAction("Deleted", post.title)}
+                    onClick={() => handleDelete(post.queueId, post.title || "Post")}
                   >
                     <Trash2 size={14} className="mr-2" /> Delete
                   </DropdownMenuItem>
