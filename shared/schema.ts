@@ -1,18 +1,32 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+// User schema for Google OAuth
+export const userSchema = z.object({
+  id: z.string(),
+  email: z.string().email(),
+  name: z.string(),
+  picture: z.string().optional(),
+  accessToken: z.string(),
+  refreshToken: z.string().optional(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export type User = z.infer<typeof userSchema>;
+
+// Content schema matching Google Sheets structure
+export const contentSchema = z.object({
+  queueId: z.string(),
+  prompt: z.string(),
+  scheduledDateTime: z.string(),
+  platform: z.enum(["multi", "instagram", "youtube", "facebook"]),
+  priority: z.enum(["low", "normal", "high", "urgent"]),
+  tags: z.string(),
+  attachedFileUrls: z.array(z.string()),
+  contentType: z.enum(["standard", "reel", "story", "short"]),
+  customInstructions: z.string().optional(),
+  status: z.enum(["pending", "processing", "posted", "failed"]),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const insertContentSchema = contentSchema.omit({ queueId: true, status: true });
+
+export type Content = z.infer<typeof contentSchema>;
+export type InsertContent = z.infer<typeof insertContentSchema>;
