@@ -1,4 +1,5 @@
-const API_BASE = import.meta.env.PROD ? '' : 'http://localhost:3000';
+// API calls use relative URLs since frontend and backend are on the same server
+const API_BASE = '';
 
 export const api = {
   // Auth

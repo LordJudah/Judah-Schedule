@@ -1,13 +1,10 @@
 import { Button } from "@/components/ui/button";
 import { Sparkles } from "lucide-react";
 
-// Get API base from environment or default to localhost:3000 for dev
-const API_BASE = import.meta.env.PROD ? '' : 'http://localhost:3000';
-
 export default function AuthPage() {
   const handleSignIn = () => {
-    // Redirect to the real backend Google OAuth endpoint
-    window.location.href = `${API_BASE}/auth/google`;
+    // Redirect to the backend Google OAuth endpoint (same origin)
+    window.location.href = "/auth/google";
   };
 
   return (
