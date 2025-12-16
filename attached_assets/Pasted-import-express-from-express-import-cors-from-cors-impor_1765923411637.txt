@@ -1,0 +1,464 @@
+import express from ‘express’;
+import cors from ‘cors’;
+import session from ‘express-session’;
+import passport from ‘passport’;
+import { Strategy as GoogleStrategy } from ‘passport-google-oauth20’;
+import { google } from ‘googleapis’;
+import multer from ‘multer’;
+import axios from ‘axios’;
+import { v4 as uuidv4 } from ‘uuid’;
+import path from ‘path’;
+import { fileURLToPath } from ‘url’;
+import dotenv from ‘dotenv’;
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middleware
+app.use(cors({ origin: true, credentials: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Session configuration
+app.use(session({
+secret: process.env.SESSION_SECRET || ‘lord-judah-secret-key’,
+resave: false,
+saveUninitialized: false,
+cookie: { secure: false } // Set to true in production with HTTPS
+}));
+
+app.use(passport.initialize());
+app.use(passport.session());
+
+// File upload configuration
+const upload = multer({
+storage: multer.memoryStorage(),
+limits: { fileSize: 50 * 1024 * 1024 } // 50MB limit
+});
+
+// Google OAuth configuration
+passport.use(new GoogleStrategy({
+clientID: process.env.GOOGLE_CLIENT_ID,
+clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+callbackURL: process.env.GOOGLE_REDIRECT_URI
+},
+(accessToken, refreshToken, profile, done) => {
+profile.accessToken = accessToken;
+profile.refreshToken = refreshToken;
+return done(null, profile);
+}
+));
+
+passport.serializeUser((user, done) => {
+done(null, user);
+});
+
+passport.deserializeUser((user, done) => {
+done(null, user);
+});
+
+// Initialize Google APIs
+const getAuthClient = (user) => {
+const oauth2Client = new google.auth.OAuth2(
+process.env.GOOGLE_CLIENT_ID,
+process.env.GOOGLE_CLIENT_SECRET,
+process.env.GOOGLE_REDIRECT_URI
+);
+
+oauth2Client.setCredentials({
+access_token: user.accessToken,
+refresh_token: user.refreshToken
+});
+
+return oauth2Client;
+};
+
+// Middleware to check authentication
+const isAuthenticated = (req, res, next) => {
+if (req.isAuthenticated()) {
+return next();
+}
+res.status(401).json({ error: ‘Not authenticated’ });
+};
+
+// ============================================
+// AUTH ROUTES
+// ============================================
+
+app.get(’/auth/google’,
+passport.authenticate(‘google’, {
+scope: [
+‘profile’,
+‘email’,
+‘https://www.googleapis.com/auth/spreadsheets’,
+‘https://www.googleapis.com/auth/drive.file’
+],
+accessType: ‘offline’,
+prompt: ‘consent’
+})
+);
+
+app.get(’/auth/google/callback’,
+passport.authenticate(‘google’, { failureRedirect: ‘/’ }),
+(req, res) => {
+res.redirect(’/’);
+}
+);
+
+app.get(’/auth/logout’, (req, res) => {
+req.logout(() => {
+res.redirect(’/’);
+});
+});
+
+app.get(’/auth/status’, (req, res) => {
+if (req.isAuthenticated()) {
+res.json({
+authenticated: true,
+user: {
+name: req.user.displayName,
+email: req.user.emails[0].value,
+photo: req.user.photos[0].value
+}
+});
+} else {
+res.json({ authenticated: false });
+}
+});
+
+// ============================================
+// CONTENT API ROUTES
+// ============================================
+
+// Get all content from Google Sheets
+app.get(’/api/content’, isAuthenticated, async (req, res) => {
+try {
+const auth = getAuthClient(req.user);
+const sheets = google.sheets({ version: ‘v4’, auth });
+
+```
+const response = await sheets.spreadsheets.values.get({
+  spreadsheetId: process.env.GOOGLE_SHEETS_ID,
+  range: 'Sheet1!A2:Q', // Skip header row
+});
+
+const rows = response.data.values || [];
+const content = rows.map((row, index) => ({
+  rowNumber: index + 2,
+  queueId: row[0] || '',
+  prompt: row[1] || '',
+  scheduledDateTime: row[2] || '',
+  platform: row[3] || 'multi',
+  priority: row[4] || 'normal',
+  tags: row[5] || '',
+  attachedFileUrls: row[6] || '',
+  contentType: row[7] || 'standard',
+  customInstructions: row[8] || '',
+  status: row[9] || 'pending',
+  createdAt: row[10] || '',
+  postedAt: row[11] || '',
+  errorMessage: row[12] || '',
+  imageUrl: row[13] || '',
+  videoUrl: row[14] || '',
+  audioUrl: row[15] || '',
+  postUrls: row[16] || ''
+}));
+
+res.json(content);
+```
+
+} catch (error) {
+console.error(‘Error fetching content:’, error);
+res.status(500).json({ error: ‘Failed to fetch content’ });
+}
+});
+
+// Add new content
+app.post(’/api/content’, isAuthenticated, async (req, res) => {
+try {
+const {
+prompt,
+scheduledDateTime,
+platform = ‘multi’,
+priority = ‘normal’,
+tags = ‘’,
+attachedFileUrls = ‘’,
+contentType = ‘standard’,
+customInstructions = ‘’
+} = req.body;
+
+```
+if (!prompt) {
+  return res.status(400).json({ error: 'Prompt is required' });
+}
+
+const queueId = `QUEUE_${Date.now()}_${uuidv4().substring(0, 8)}`;
+const now = new Date().toISOString();
+
+const rowData = [
+  queueId,
+  prompt,
+  scheduledDateTime || new Date(Date.now() + 24*60*60*1000).toISOString(),
+  platform,
+  priority,
+  tags,
+  attachedFileUrls,
+  contentType,
+  customInstructions,
+  'pending',
+  now,
+  '', // postedAt
+  '', // errorMessage
+  '', // imageUrl
+  '', // videoUrl
+  '', // audioUrl
+  ''  // postUrls
+];
+
+const auth = getAuthClient(req.user);
+const sheets = google.sheets({ version: 'v4', auth });
+
+await sheets.spreadsheets.values.append({
+  spreadsheetId: process.env.GOOGLE_SHEETS_ID,
+  range: 'Sheet1!A:Q',
+  valueInputOption: 'USER_ENTERED',
+  requestBody: {
+    values: [rowData]
+  }
+});
+
+res.json({ 
+  success: true, 
+  queueId,
+  message: 'Content added to queue successfully'
+});
+```
+
+} catch (error) {
+console.error(‘Error adding content:’, error);
+res.status(500).json({ error: ‘Failed to add content’ });
+}
+});
+
+// Update content
+app.put(’/api/content/:queueId’, isAuthenticated, async (req, res) => {
+try {
+const { queueId } = req.params;
+const updates = req.body;
+
+```
+const auth = getAuthClient(req.user);
+const sheets = google.sheets({ version: 'v4', auth });
+
+// Find the row
+const response = await sheets.spreadsheets.values.get({
+  spreadsheetId: process.env.GOOGLE_SHEETS_ID,
+  range: 'Sheet1!A2:Q',
+});
+
+const rows = response.data.values || [];
+const rowIndex = rows.findIndex(row => row[0] === queueId);
+
+if (rowIndex === -1) {
+  return res.status(404).json({ error: 'Content not found' });
+}
+
+const actualRowNumber = rowIndex + 2;
+const currentRow = rows[rowIndex];
+
+// Build updated row
+const updatedRow = [
+  currentRow[0], // queueId (don't change)
+  updates.prompt !== undefined ? updates.prompt : currentRow[1],
+  updates.scheduledDateTime !== undefined ? updates.scheduledDateTime : currentRow[2],
+  updates.platform !== undefined ? updates.platform : currentRow[3],
+  updates.priority !== undefined ? updates.priority : currentRow[4],
+  updates.tags !== undefined ? updates.tags : currentRow[5],
+  updates.attachedFileUrls !== undefined ? updates.attachedFileUrls : currentRow[6],
+  updates.contentType !== undefined ? updates.contentType : currentRow[7],
+  updates.customInstructions !== undefined ? updates.customInstructions : currentRow[8],
+  updates.status !== undefined ? updates.status : currentRow[9],
+  currentRow[10], // createdAt (don't change)
+  updates.postedAt !== undefined ? updates.postedAt : currentRow[11],
+  updates.errorMessage !== undefined ? updates.errorMessage : currentRow[12],
+  updates.imageUrl !== undefined ? updates.imageUrl : currentRow[13],
+  updates.videoUrl !== undefined ? updates.videoUrl : currentRow[14],
+  updates.audioUrl !== undefined ? updates.audioUrl : currentRow[15],
+  updates.postUrls !== undefined ? updates.postUrls : currentRow[16]
+];
+
+await sheets.spreadsheets.values.update({
+  spreadsheetId: process.env.GOOGLE_SHEETS_ID,
+  range: `Sheet1!A${actualRowNumber}:Q${actualRowNumber}`,
+  valueInputOption: 'USER_ENTERED',
+  requestBody: {
+    values: [updatedRow]
+  }
+});
+
+res.json({ success: true, message: 'Content updated successfully' });
+```
+
+} catch (error) {
+console.error(‘Error updating content:’, error);
+res.status(500).json({ error: ‘Failed to update content’ });
+}
+});
+
+// Delete content
+app.delete(’/api/content/:queueId’, isAuthenticated, async (req, res) => {
+try {
+const { queueId } = req.params;
+
+```
+const auth = getAuthClient(req.user);
+const sheets = google.sheets({ version: 'v4', auth });
+
+// Find the row
+const response = await sheets.spreadsheets.values.get({
+  spreadsheetId: process.env.GOOGLE_SHEETS_ID,
+  range: 'Sheet1!A2:Q',
+});
+
+const rows = response.data.values || [];
+const rowIndex = rows.findIndex(row => row[0] === queueId);
+
+if (rowIndex === -1) {
+  return res.status(404).json({ error: 'Content not found' });
+}
+
+const actualRowNumber = rowIndex + 2;
+
+await sheets.spreadsheets.batchUpdate({
+  spreadsheetId: process.env.GOOGLE_SHEETS_ID,
+  requestBody: {
+    requests: [{
+      deleteDimension: {
+        range: {
+          sheetId: 0,
+          dimension: 'ROWS',
+          startIndex: actualRowNumber - 1,
+          endIndex: actualRowNumber
+        }
+      }
+    }]
+  }
+});
+
+res.json({ success: true, message: 'Content deleted successfully' });
+```
+
+} catch (error) {
+console.error(‘Error deleting content:’, error);
+res.status(500).json({ error: ‘Failed to delete content’ });
+}
+});
+
+// Post now (trigger n8n webhook)
+app.post(’/api/content/:queueId/publish’, isAuthenticated, async (req, res) => {
+try {
+const { queueId } = req.params;
+
+```
+// Call n8n manual publish webhook
+const response = await axios.post(process.env.N8N_PUBLISH_WEBHOOK, {
+  queueId
+});
+
+res.json({ 
+  success: true, 
+  message: 'Publishing triggered',
+  data: response.data 
+});
+```
+
+} catch (error) {
+console.error(‘Error triggering publish:’, error);
+res.status(500).json({ error: ‘Failed to trigger publish’ });
+}
+});
+
+// Upload file to Google Drive
+app.post(’/api/files/upload’, isAuthenticated, upload.single(‘file’), async (req, res) => {
+try {
+if (!req.file) {
+return res.status(400).json({ error: ‘No file provided’ });
+}
+
+```
+const auth = getAuthClient(req.user);
+const drive = google.drive({ version: 'v3', auth });
+
+const fileMetadata = {
+  name: req.file.originalname,
+  parents: [process.env.GOOGLE_DRIVE_FOLDER_ID]
+};
+
+const media = {
+  mimeType: req.file.mimetype,
+  body: require('stream').Readable.from(req.file.buffer)
+};
+
+const file = await drive.files.create({
+  requestBody: fileMetadata,
+  media: media,
+  fields: 'id, name, webViewLink, webContentLink'
+});
+
+// Make file publicly accessible
+await drive.permissions.create({
+  fileId: file.data.id,
+  requestBody: {
+    role: 'reader',
+    type: 'anyone'
+  }
+});
+
+const fileUrl = `https://drive.google.com/uc?export=download&id=${file.data.id}`;
+
+res.json({
+  success: true,
+  fileId: file.data.id,
+  fileName: file.data.name,
+  fileUrl: fileUrl
+});
+```
+
+} catch (error) {
+console.error(‘Error uploading file:’, error);
+res.status(500).json({ error: ‘Failed to upload file’ });
+}
+});
+
+// ============================================
+// STATIC FILES & SPA ROUTING
+// ============================================
+
+// Serve static files from the dist directory (after build)
+if (process.env.NODE_ENV === ‘production’) {
+app.use(express.static(path.join(__dirname, ‘dist’)));
+
+app.get(’*’, (req, res) => {
+res.sendFile(path.join(__dirname, ‘dist’, ‘index.html’));
+});
+} else {
+// In development, Vite handles frontend
+app.get(’/’, (req, res) => {
+res.send(‘Backend running. Start Vite dev server for frontend.’);
+});
+}
+
+// ============================================
+// START SERVER
+// ============================================
+
+app.listen(PORT, () => {
+console.log(`🚀 Lord Judah Content Calendar running on port ${PORT}`);
+console.log(`📊 Google Sheets ID: ${process.env.GOOGLE_SHEETS_ID}`);
+console.log(`🔗 Environment: ${process.env.NODE_ENV || 'development'}`);
+});

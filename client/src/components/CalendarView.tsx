@@ -19,7 +19,7 @@ export function CalendarView() {
     const loadPosts = async () => {
       setIsLoading(true);
       try {
-        const data = await api.getPosts();
+        const data = await api.getContent();
         setPosts(data);
       } catch (error) {
         console.error("Failed to fetch posts", error);

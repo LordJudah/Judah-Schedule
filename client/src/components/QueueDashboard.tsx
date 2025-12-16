@@ -38,7 +38,7 @@ export function QueueDashboard() {
   const fetchPosts = async () => {
     setIsLoading(true);
     try {
-      const data = await api.getPosts();
+      const data = await api.getContent();
       setPosts(data);
     } catch (error) {
       toast({
@@ -90,7 +90,7 @@ export function QueueDashboard() {
 
   const handleDelete = async (id: string, title: string) => {
     try {
-      await api.deletePost(id);
+      await api.deleteContent(id);
       setPosts(posts.filter(p => p.queueId !== id));
       toast({
         title: "Deleted",
@@ -108,7 +108,7 @@ export function QueueDashboard() {
         description: "Sending publishing request to n8n webhook.",
       });
       
-      await api.publishPost(id);
+      await api.publishNow(id);
       
       // Optimistic update
       setPosts(posts.map(p => p.queueId === id ? { ...p, status: "posted" } : p));

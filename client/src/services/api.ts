@@ -1,81 +1,74 @@
-import { mockPosts, Post } from "@/lib/mockData";
-
-// Simulate an in-memory database
-let posts: Post[] = [...mockPosts];
+const API_BASE = import.meta.env.PROD ? '' : 'http://localhost:3000';
 
 export const api = {
-  // GET /api/content
-  getPosts: async (): Promise<Post[]> => {
-    return new Promise((resolve) => {
-      setTimeout(() => resolve([...posts]), 600);
+  // Auth
+  async checkAuth() {
+    const response = await fetch(`${API_BASE}/auth/status`, {
+      credentials: 'include'
     });
+    return response.json();
   },
 
-  // POST /api/content
-  addContent: async (postData: Omit<Post, "queueId" | "status">): Promise<Post> => {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        const newPost: Post = {
-          ...postData,
-          queueId: Math.random().toString(36).substr(2, 9),
-          status: "pending",
-          title: postData.prompt.substring(0, 30) + (postData.prompt.length > 30 ? "..." : "") // Auto-generate title for UI
-        };
-        
-        posts = [newPost, ...posts];
-        resolve(newPost);
-      }, 1000);
+  // Content operations
+  async getContent() {
+    const response = await fetch(`${API_BASE}/api/content`, {
+      credentials: 'include'
     });
+    if (!response.ok) throw new Error('Failed to fetch content');
+    return response.json();
   },
 
-  // PUT /api/content/:queueId
-  updatePost: async (queueId: string, updates: Partial<Post>): Promise<Post> => {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        const postIndex = posts.findIndex(p => p.queueId === queueId);
-        if (postIndex === -1) {
-          reject(new Error("Post not found"));
-          return;
-        }
-
-        const updatedPost = { ...posts[postIndex], ...updates };
-        posts[postIndex] = updatedPost;
-        posts = [...posts];
-        resolve(updatedPost);
-      }, 800);
+  async addContent(data: any) {
+    const response = await fetch(`${API_BASE}/api/content`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
     });
+    if (!response.ok) throw new Error('Failed to add content');
+    return response.json();
   },
 
-  // POST /api/content/:queueId/publish (Trigger n8n)
-  publishPost: async (queueId: string): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        const postIndex = posts.findIndex(p => p.queueId === queueId);
-        if (postIndex !== -1) {
-          posts[postIndex] = { ...posts[postIndex], status: "posted" };
-          posts = [...posts];
-        }
-        resolve();
-      }, 1000);
+  async updateContent(queueId: string, data: any) {
+    const response = await fetch(`${API_BASE}/api/content/${queueId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
     });
+    if (!response.ok) throw new Error('Failed to update content');
+    return response.json();
   },
 
-  // DELETE /api/content/:queueId
-  deletePost: async (queueId: string): Promise<void> => {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        posts = posts.filter(p => p.queueId !== queueId);
-        resolve();
-      }, 600);
+  async deleteContent(queueId: string) {
+    const response = await fetch(`${API_BASE}/api/content/${queueId}`, {
+      method: 'DELETE',
+      credentials: 'include'
     });
+    if (!response.ok) throw new Error('Failed to delete content');
+    return response.json();
   },
 
-  // POST /api/files/upload
-  uploadFile: async (file: File): Promise<string> => {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve(URL.createObjectURL(file)); // Return object URL for mock
-      }, 1500);
+  async publishNow(queueId: string) {
+    const response = await fetch(`${API_BASE}/api/content/${queueId}/publish`, {
+      method: 'POST',
+      credentials: 'include'
     });
+    if (!response.ok) throw new Error('Failed to trigger publish');
+    return response.json();
+  },
+
+  // File upload
+  async uploadFile(file: File) {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch(`${API_BASE}/api/files/upload`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData
+    });
+    if (!response.ok) throw new Error('Failed to upload file');
+    return response.json();
   }
 };
