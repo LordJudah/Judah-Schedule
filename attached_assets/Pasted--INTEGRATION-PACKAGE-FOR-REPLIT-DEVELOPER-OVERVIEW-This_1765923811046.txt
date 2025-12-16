@@ -1,0 +1,704 @@
+# INTEGRATION PACKAGE FOR REPLIT DEVELOPER
+
+## 🎯 OVERVIEW
+
+This package contains everything needed to connect your beautiful UI to the production backend that integrates with Google Sheets, Google Drive, and n8n workflows.
+
+-----
+
+## 📦 PACKAGE CONTENTS
+
+1. **server.js** - Complete Express backend
+1. **src/services/api.js** - Frontend API integration layer
+1. **Component migration examples** - How to update your components
+1. **package.json updates** - Required dependencies
+1. **Environment variables** - Configuration needed
+1. **Testing guide** - Verify everything works
+
+-----
+
+## 🔧 STEP 1: REPLACE/ADD BACKEND FILES
+
+### File: `server.js` (ROOT DIRECTORY)
+
+Replace your current server.js with this complete backend.
+
+**Key features:**
+
+- Google OAuth authentication
+- Google Sheets read/write
+- Google Drive file uploads
+- n8n webhook triggers
+- Session management
+- RESTful API endpoints
+
+**Location:** Place in root directory (same level as package.json)
+
+**Important endpoints your UI will use:**
+
+- `GET /auth/status` - Check if user is authenticated
+- `GET /api/content` - Get all content from Google Sheets
+- `POST /api/content` - Add new content to Google Sheets
+- `PUT /api/content/:queueId` - Update existing content
+- `DELETE /api/content/:queueId` - Delete content
+- `POST /api/content/:queueId/publish` - Trigger immediate publish via n8n
+- `POST /api/files/upload` - Upload file to Google Drive
+
+### File: `src/services/api.js` (CREATE THIS)
+
+```javascript
+const API_BASE = import.meta.env.PROD ? '' : 'http://localhost:3000';
+
+export const api = {
+  // Auth
+  async checkAuth() {
+    const response = await fetch(`${API_BASE}/auth/status`, {
+      credentials: 'include'
+    });
+    return response.json();
+  },
+
+  // Content operations
+  async getContent() {
+    const response = await fetch(`${API_BASE}/api/content`, {
+      credentials: 'include'
+    });
+    if (!response.ok) throw new Error('Failed to fetch content');
+    return response.json();
+  },
+
+  async addContent(data) {
+    const response = await fetch(`${API_BASE}/api/content`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) throw new Error('Failed to add content');
+    return response.json();
+  },
+
+  async updateContent(queueId, data) {
+    const response = await fetch(`${API_BASE}/api/content/${queueId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) throw new Error('Failed to update content');
+    return response.json();
+  },
+
+  async deleteContent(queueId) {
+    const response = await fetch(`${API_BASE}/api/content/${queueId}`, {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    if (!response.ok) throw new Error('Failed to delete content');
+    return response.json();
+  },
+
+  async publishNow(queueId) {
+    const response = await fetch(`${API_BASE}/api/content/${queueId}/publish`, {
+      method: 'POST',
+      credentials: 'include'
+    });
+    if (!response.ok) throw new Error('Failed to trigger publish');
+    return response.json();
+  },
+
+  // File upload
+  async uploadFile(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch(`${API_BASE}/api/files/upload`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData
+    });
+    if (!response.ok) throw new Error('Failed to upload file');
+    return response.json();
+  }
+};
+```
+
+-----
+
+## 🔄 STEP 2: UPDATE PACKAGE.JSON
+
+Add these dependencies to your existing package.json:
+
+```json
+{
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "googleapis": "^128.0.0",
+    "multer": "^1.4.5-lts.1",
+    "express-session": "^1.17.3",
+    "passport": "^0.7.0",
+    "passport-google-oauth20": "^2.0.0",
+    "axios": "^1.6.2",
+    "uuid": "^9.0.1",
+    "date-fns": "^3.0.0"
+  }
+}
+```
+
+Then run:
+
+```bash
+npm install
+```
+
+-----
+
+## 🔐 STEP 3: ADD ENVIRONMENT VARIABLES
+
+In Replit, go to Secrets (🔒 icon) and add these:
+
+```bash
+# Google Sheets & Drive
+GOOGLE_SHEETS_ID=your-google-sheet-id-here
+GOOGLE_DRIVE_FOLDER_ID=your-drive-folder-id-here
+
+# n8n Webhooks
+N8N_QUEUE_WEBHOOK=https://your-n8n.com/webhook/content-queue-add
+N8N_PUBLISH_WEBHOOK=https://your-n8n.com/webhook/publish-now-override
+
+# Google OAuth
+GOOGLE_CLIENT_ID=your-google-oauth-client-id
+GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
+GOOGLE_REDIRECT_URI=https://your-repl-name.replit.dev/auth/google/callback
+
+# Session Security
+SESSION_SECRET=generate-a-random-string-here
+
+# Server Config
+PORT=3000
+NODE_ENV=production
+```
+
+**How to get these values:**
+
+- GOOGLE_SHEETS_ID: From your Google Sheet URL (between /d/ and /edit)
+- GOOGLE_DRIVE_FOLDER_ID: From your Drive folder URL (after /folders/)
+- N8N webhooks: From your n8n workflow webhook nodes
+- Google OAuth: From Google Cloud Console (see setup guide below)
+
+-----
+
+## 📝 STEP 4: COMPONENT MIGRATION EXAMPLES
+
+### Example 1: Main App Component
+
+**BEFORE (Your current code):**
+
+```javascript
+function App() {
+  const [posts, setPosts] = useState([]);
+  
+  useEffect(() => {
+    // Load from local storage
+    const saved = localStorage.getItem('posts');
+    if (saved) setPosts(JSON.parse(saved));
+  }, []);
+  
+  // ... rest of your code
+}
+```
+
+**AFTER (Integrated with backend):**
+
+```javascript
+import { useState, useEffect } from 'react';
+import { api } from './services/api';
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [content, setContent] = useState([]);
+  
+  useEffect(() => {
+    checkAuth();
+  }, []);
+  
+  useEffect(() => {
+    if (user) {
+      loadContent();
+    }
+  }, [user]);
+  
+  const checkAuth = async () => {
+    try {
+      const data = await api.checkAuth();
+      if (data.authenticated) {
+        setUser(data.user);
+      }
+    } catch (error) {
+      console.error('Auth check failed:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+  
+  const loadContent = async () => {
+    try {
+      const data = await api.getContent();
+      setContent(data);
+    } catch (error) {
+      console.error('Failed to load content:', error);
+    }
+  };
+  
+  const refreshContent = () => {
+    loadContent();
+  };
+  
+  // Show loading spinner
+  if (loading) {
+    return <div className="loading">Loading...</div>;
+  }
+  
+  // Show sign-in if not authenticated
+  if (!user) {
+    return (
+      <div className="sign-in-screen">
+        <h1>Lord Judah Content Calendar</h1>
+        <a href="/auth/google" className="btn-primary">
+          Sign in with Google
+        </a>
+      </div>
+    );
+  }
+  
+  // Show main app
+  return (
+    <div className="app">
+      {/* Your beautiful UI components here */}
+      {/* Pass content and refreshContent as props */}
+    </div>
+  );
+}
+```
+
+### Example 2: Create Post Form
+
+**BEFORE (Your current code):**
+
+```javascript
+const handleSubmit = (formData) => {
+  const newPost = {
+    id: Date.now(),
+    ...formData,
+    status: 'draft'
+  };
+  setPosts([...posts, newPost]);
+  localStorage.setItem('posts', JSON.stringify([...posts, newPost]));
+  toast.success('Post saved!');
+};
+```
+
+**AFTER (Integrated with backend):**
+
+```javascript
+import { api } from '../services/api';
+
+const handleSubmit = async (formData) => {
+  setSubmitting(true);
+  
+  try {
+    // Upload files first if any
+    let fileUrls = '';
+    if (selectedFiles.length > 0) {
+      const uploadPromises = selectedFiles.map(file => api.uploadFile(file));
+      const results = await Promise.all(uploadPromises);
+      fileUrls = results.map(r => r.fileUrl).join(', ');
+    }
+    
+    // Add content to Google Sheets
+    await api.addContent({
+      prompt: formData.prompt,
+      scheduledDateTime: formData.scheduledDateTime,
+      platform: formData.platform,
+      priority: formData.priority,
+      tags: formData.tags,
+      contentType: formData.contentType,
+      customInstructions: formData.customInstructions,
+      attachedFileUrls: fileUrls
+    });
+    
+    toast.success('Post scheduled successfully!');
+    onSuccess(); // Refresh parent component
+    resetForm();
+    
+  } catch (error) {
+    toast.error('Failed to schedule post: ' + error.message);
+  } finally {
+    setSubmitting(false);
+  }
+};
+```
+
+### Example 3: Post Now Button
+
+**BEFORE (Your current code):**
+
+```javascript
+const handlePostNow = (postId) => {
+  // Mock publishing
+  toast.success('Publishing...');
+  setTimeout(() => {
+    toast.success('Published!');
+  }, 2000);
+};
+```
+
+**AFTER (Integrated with backend):**
+
+```javascript
+const handlePostNow = async (queueId) => {
+  if (!confirm('Publish this content immediately?')) return;
+  
+  setPublishing(queueId);
+  
+  try {
+    await api.publishNow(queueId);
+    toast.success('Publishing triggered! Your n8n workflow is processing this now.');
+    onRefresh(); // Reload content from Google Sheets
+  } catch (error) {
+    toast.error('Failed to trigger publish: ' + error.message);
+  } finally {
+    setPublishing(null);
+  }
+};
+```
+
+### Example 4: Delete Post
+
+**BEFORE (Your current code):**
+
+```javascript
+const handleDelete = (postId) => {
+  const filtered = posts.filter(p => p.id !== postId);
+  setPosts(filtered);
+  localStorage.setItem('posts', JSON.stringify(filtered));
+  toast.success('Post deleted');
+};
+```
+
+**AFTER (Integrated with backend):**
+
+```javascript
+const handleDelete = async (queueId) => {
+  if (!confirm('Are you sure you want to delete this post?')) return;
+  
+  setDeleting(queueId);
+  
+  try {
+    await api.deleteContent(queueId);
+    toast.success('Post deleted from queue');
+    onRefresh(); // Reload content from Google Sheets
+  } catch (error) {
+    toast.error('Failed to delete: ' + error.message);
+  } finally {
+    setDeleting(null);
+  }
+};
+```
+
+### Example 5: File Upload
+
+**BEFORE (Your current code):**
+
+```javascript
+const handleFileUpload = (files) => {
+  // Store files locally or in state
+  setUploadedFiles(files);
+  toast.success(`${files.length} files uploaded`);
+};
+```
+
+**AFTER (Integrated with backend):**
+
+```javascript
+const handleFileUpload = async (files) => {
+  setUploading(true);
+  
+  try {
+    const uploadPromises = Array.from(files).map(file => api.uploadFile(file));
+    const results = await Promise.all(uploadPromises);
+    
+    setUploadedFileUrls(results.map(r => r.fileUrl));
+    toast.success(`${files.length} files uploaded to Google Drive`);
+    
+  } catch (error) {
+    toast.error('Upload failed: ' + error.message);
+  } finally {
+    setUploading(false);
+  }
+};
+```
+
+-----
+
+## 🎨 STEP 5: UPDATE DATA STRUCTURES
+
+### Current Post Object (Your structure):
+
+```javascript
+{
+  id: 123456,
+  title: "My Post",
+  content: "Post content",
+  platform: "twitter",
+  scheduledDate: "2024-12-20",
+  status: "draft"
+}
+```
+
+### Required Post Object (Backend structure):
+
+```javascript
+{
+  queueId: "QUEUE_1702838400000_abc123",
+  prompt: "Create a post about AI in hip hop",
+  scheduledDateTime: "2024-12-20T14:00:00Z",
+  platform: "multi", // or "instagram", "youtube", "facebook"
+  priority: "normal", // or "low", "high", "urgent"
+  tags: "AI, hip hop, music production",
+  attachedFileUrls: "https://drive.google.com/..., https://drive.google.com/...",
+  contentType: "standard", // or "reel", "story", "short"
+  customInstructions: "Focus on boom-bap aesthetics",
+  status: "pending", // or "processing", "posted", "failed"
+  createdAt: "2024-12-16T10:00:00Z",
+  postedAt: "",
+  errorMessage: "",
+  imageUrl: "",
+  videoUrl: "",
+  audioUrl: "",
+  postUrls: "",
+  rowNumber: 2 // Google Sheets row (for updates)
+}
+```
+
+### Platform Values:
+
+**Remove:** `twitter`, `tiktok`
+**Use:** `multi`, `instagram`, `youtube`, `facebook`
+
+### Status Values:
+
+**Remove:** `draft`, `scheduled`, `published`
+**Use:** `pending`, `processing`, `posted`, `failed`
+
+-----
+
+## 🧪 STEP 6: TESTING CHECKLIST
+
+After integration, test these flows:
+
+### Authentication Flow:
+
+- [ ] Visit app without being signed in
+- [ ] See sign-in screen
+- [ ] Click “Sign in with Google”
+- [ ] Redirected to Google OAuth
+- [ ] After approval, redirected back to app
+- [ ] See user photo/name in header
+- [ ] Can log out
+
+### Content Creation:
+
+- [ ] Fill out create post form
+- [ ] Upload files via drag-and-drop
+- [ ] Click “Schedule Post”
+- [ ] See success toast
+- [ ] Post appears in queue dashboard
+- [ ] Check Google Sheets - row should be added
+- [ ] Check Google Drive - files should be uploaded
+
+### Content Management:
+
+- [ ] See all posts from Google Sheets in dashboard
+- [ ] Filter by status (pending/posted/failed)
+- [ ] Click “Post Now” on pending item
+- [ ] See publishing triggered toast
+- [ ] Check n8n workflow - should be executing
+- [ ] Delete a post
+- [ ] Check Google Sheets - row should be removed
+
+### Calendar View:
+
+- [ ] See scheduled posts on calendar
+- [ ] Dates match scheduledDateTime from Google Sheets
+- [ ] Click on post to see details
+- [ ] Visual indicators for different statuses
+
+### Analytics:
+
+- [ ] Stats show real counts from Google Sheets
+- [ ] Posted count matches actual posted items
+- [ ] Platform breakdown matches data
+- [ ] Charts update when content changes
+
+-----
+
+## 🚨 COMMON ISSUES & SOLUTIONS
+
+### Issue 1: “Not authenticated” error
+
+**Solution:** Make sure Google OAuth is set up correctly in Google Cloud Console
+
+- Authorized redirect URI must match exactly
+- Google Sheets API must be enabled
+- Google Drive API must be enabled
+
+### Issue 2: “Failed to fetch content”
+
+**Solution:** Check GOOGLE_SHEETS_ID environment variable
+
+- Make sure Sheet ID is correct
+- Sheet must have the exact column structure
+- User’s Google account must have access to the sheet
+
+### Issue 3: File upload fails
+
+**Solution:** Check GOOGLE_DRIVE_FOLDER_ID
+
+- Folder must exist
+- Folder must be accessible by OAuth credentials
+- Check file size (50MB limit)
+
+### Issue 4: “Post Now” doesn’t work
+
+**Solution:** Check N8N_PUBLISH_WEBHOOK
+
+- Webhook URL must be correct
+- n8n workflow must be active
+- Test webhook with curl first
+
+### Issue 5: CORS errors
+
+**Solution:** Backend already has CORS configured
+
+- Make sure credentials: ‘include’ is in all fetch calls
+- In development, proxy is configured in vite.config.js
+
+-----
+
+## 📚 ADDITIONAL RESOURCES
+
+### Google Cloud Console Setup:
+
+1. Go to: https://console.cloud.google.com/
+1. Create new project or select existing
+1. Enable APIs: Google Sheets API, Google Drive API
+1. Create OAuth 2.0 Client ID
+1. Add redirect URI: `https://[your-repl].replit.dev/auth/google/callback`
+1. Copy Client ID and Secret to environment variables
+
+### Testing with curl:
+
+```bash
+# Test add content
+curl -X POST https://your-repl.replit.dev/api/content \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Test post",
+    "scheduledDateTime": "2024-12-20T14:00:00Z",
+    "platform": "instagram"
+  }'
+
+# Test publish now
+curl -X POST https://your-repl.replit.dev/api/content/QUEUE_xxx/publish
+```
+
+### Debugging:
+
+Enable debug logging in server.js:
+
+```javascript
+// Add at top of file
+const DEBUG = true;
+
+// Then throughout code:
+if (DEBUG) console.log('Debug info:', data);
+```
+
+-----
+
+## ✅ FINAL CHECKLIST
+
+Before marking integration complete:
+
+- [ ] Backend server.js is in place
+- [ ] API service file created (src/services/api.js)
+- [ ] All dependencies installed (npm install)
+- [ ] All environment variables set in Replit Secrets
+- [ ] Google OAuth configured in Cloud Console
+- [ ] Components updated to use api.js instead of local storage
+- [ ] Platform values updated (removed Twitter/TikTok)
+- [ ] Status values updated (removed draft/scheduled)
+- [ ] Data structure matches Google Sheets columns
+- [ ] Authentication flow tested
+- [ ] Content creation tested
+- [ ] File upload tested
+- [ ] Post Now button tested
+- [ ] Delete function tested
+- [ ] Calendar shows real dates
+- [ ] Analytics show real data
+
+-----
+
+## 🎉 SUCCESS CRITERIA
+
+You’ll know integration is complete when:
+
+1. ✅ User signs in with Google OAuth
+1. ✅ Posts from Google Sheets appear in dashboard
+1. ✅ Creating new post adds row to Google Sheets
+1. ✅ Uploading files stores them in Google Drive
+1. ✅ “Post Now” triggers n8n workflow
+1. ✅ Deleting post removes row from Google Sheets
+1. ✅ Calendar displays real scheduled dates
+1. ✅ Analytics show real statistics
+1. ✅ Everything looks beautiful (keep your great UI!)
+1. ✅ Toast notifications work for all actions
+
+-----
+
+Need help with any specific part of the integration? Let me know!
+
+```
+---
+
+## 🎁 BONUS: VITE.CONFIG.JS
+
+Add this for development proxy:
+
+```javascript
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:3000',
+        changeOrigin: true
+      },
+      '/auth': {
+        target: 'http://localhost:3000',
+        changeOrigin: true
+      }
+    }
+  }
+});
+```
+
+This allows your frontend (port 5173) to call backend (port 3000) without CORS issues in development.

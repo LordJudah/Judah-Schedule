@@ -82,7 +82,7 @@ export function AddContentForm() {
         contentType: values.contentType,
         priority: values.priority,
         scheduledDateTime: values.scheduledDateTime.toISOString(),
-        tags: values.tags ? values.tags.split(",").map(t => t.trim()) : [],
+        tags: values.tags || "",
         customInstructions: values.customInstructions,
         attachedFileUrls: uploadedFileUrl ? [uploadedFileUrl] : [],
         // UI Helpers

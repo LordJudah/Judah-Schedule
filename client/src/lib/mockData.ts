@@ -6,7 +6,7 @@ export interface Post {
   scheduledDateTime: string; // ISO string
   platform: "multi" | "instagram" | "youtube" | "facebook";
   priority: "low" | "normal" | "high" | "urgent";
-  tags: string[];
+  tags: string;
   attachedFileUrls: string[];
   contentType: "standard" | "reel" | "story" | "short";
   customInstructions?: string;
@@ -45,7 +45,7 @@ export const mockPosts: Post[] = [
     status: "posted",
     scheduledDateTime: subDays(new Date(), 2).toISOString(),
     priority: "high",
-    tags: ["launch", "product"],
+    tags: "launch, product",
     attachedFileUrls: ["https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800&auto=format&fit=crop&q=60"],
     contentType: "standard",
     title: "Product Launch Teaser"
@@ -57,7 +57,7 @@ export const mockPosts: Post[] = [
     status: "posted",
     scheduledDateTime: subDays(new Date(), 1).toISOString(),
     priority: "normal",
-    tags: ["education", "growth"],
+    tags: "education, growth",
     attachedFileUrls: [],
     contentType: "standard",
     title: "Weekly Insights"
@@ -69,7 +69,7 @@ export const mockPosts: Post[] = [
     status: "pending",
     scheduledDateTime: addDays(new Date(), 1).toISOString(),
     priority: "normal",
-    tags: ["bts", "vlog"],
+    tags: "bts, vlog",
     attachedFileUrls: ["https://images.unsplash.com/photo-1533750516457-a7f992034fec?w=800&auto=format&fit=crop&q=60"],
     contentType: "short",
     title: "Behind the Scenes"
@@ -81,7 +81,7 @@ export const mockPosts: Post[] = [
     status: "failed",
     scheduledDateTime: subDays(new Date(), 3).toISOString(),
     priority: "urgent",
-    tags: ["announcement"],
+    tags: "announcement",
     attachedFileUrls: [],
     contentType: "standard",
     title: "Service Announcement"

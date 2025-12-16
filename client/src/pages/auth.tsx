@@ -1,14 +1,13 @@
 import { Button } from "@/components/ui/button";
 import { Sparkles } from "lucide-react";
-import { useLocation } from "wouter";
+
+// Get API base from environment or default to localhost:3000 for dev
+const API_BASE = import.meta.env.PROD ? '' : 'http://localhost:3000';
 
 export default function AuthPage() {
-  const [, setLocation] = useLocation();
-
   const handleSignIn = () => {
-    // In a real app, this would redirect to /auth/google
-    // For prototype, we simulate successful login
-    window.location.href = "/";
+    // Redirect to the real backend Google OAuth endpoint
+    window.location.href = `${API_BASE}/auth/google`;
   };
 
   return (

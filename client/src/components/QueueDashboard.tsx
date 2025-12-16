@@ -217,9 +217,9 @@ export function QueueDashboard() {
                   
                   {post.tags && post.tags.length > 0 && (
                     <div className="flex gap-1 mt-1">
-                      {post.tags.slice(0, 3).map((tag, i) => (
+                      {post.tags.split(',').slice(0, 3).map((tag, i) => (
                         <span key={`${tag}-${i}`} className="text-[10px] text-muted-foreground bg-secondary px-1.5 py-0.5 rounded">
-                          #{tag}
+                          #{tag.trim()}
                         </span>
                       ))}
                     </div>
