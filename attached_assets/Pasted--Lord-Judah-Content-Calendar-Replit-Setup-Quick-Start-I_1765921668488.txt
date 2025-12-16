@@ -1,0 +1,149 @@
+# Lord Judah Content Calendar - Replit Setup
+
+## Quick Start Instructions for Replit
+
+### Step 1: Create New Repl
+
+1. In Replit, click “Create Repl”
+1. Template: **Node.js**
+1. Title: `lord-judah-content-calendar`
+1. Click “Create Repl”
+
+### Step 2: Copy All Files
+
+Copy the entire `replit-app/` folder structure I’m providing into your Repl.
+
+### Step 3: Install Dependencies
+
+In the Replit Shell, run:
+
+```bash
+npm install
+```
+
+### Step 4: Configure Environment Variables
+
+Click the “Secrets” (lock icon) in left sidebar and add these:
+
+```
+GOOGLE_SHEETS_ID=your-google-sheet-id
+GOOGLE_DRIVE_FOLDER_ID=your-drive-folder-id
+N8N_QUEUE_WEBHOOK=https://your-n8n.com/webhook/content-queue-add
+N8N_PUBLISH_WEBHOOK=https://your-n8n.com/webhook/publish-now-override
+GOOGLE_CLIENT_ID=your-google-oauth-client-id
+GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
+GOOGLE_REDIRECT_URI=https://your-repl-name.your-username.repl.co/auth/google/callback
+SESSION_SECRET=generate-random-string-here
+PORT=3000
+```
+
+### Step 5: Set Up Google OAuth
+
+1. Go to: https://console.cloud.google.com/apis/credentials
+1. Create OAuth 2.0 Client ID
+1. Add authorized redirect URI: `https://your-repl-url/auth/google/callback`
+1. Copy Client ID and Secret to Replit Secrets
+
+### Step 6: Run the App
+
+Click the “Run” button at the top of Replit!
+
+The app will start at: `https://your-repl-name.your-username.repl.co`
+
+-----
+
+## What This App Does
+
+### Main Features:
+
+1. **Add Content** - Beautiful form to schedule posts
+1. **Calendar View** - Visual monthly calendar of scheduled content
+1. **Queue Dashboard** - Manage pending/posted/failed items
+1. **Quick Actions** - Edit, delete, post now, duplicate
+1. **File Upload** - Drag & drop images/videos
+1. **Analytics** - Track your posting activity
+
+### Tech Stack:
+
+- **Frontend**: React + Vite + TailwindCSS
+- **Backend**: Express.js + Google APIs
+- **Storage**: Google Sheets (your existing calendar)
+- **Deployment**: Replit (always-on hosting)
+
+-----
+
+## File Structure
+
+```
+lord-judah-content-calendar/
+├── package.json
+├── server.js (Express backend)
+├── vite.config.js
+├── index.html
+├── public/
+│   └── favicon.ico
+└── src/
+    ├── main.jsx (React entry)
+    ├── App.jsx (Main app component)
+    ├── index.css (Global styles)
+    ├── components/
+    │   ├── AddContentForm.jsx
+    │   ├── CalendarView.jsx
+    │   ├── QueueDashboard.jsx
+    │   ├── Analytics.jsx
+    │   └── Header.jsx
+    ├── services/
+    │   └── api.js (API calls)
+    └── utils/
+        └── helpers.js
+```
+
+-----
+
+## First Time Setup Checklist
+
+- [ ] Create new Node.js Repl in Replit
+- [ ] Copy all provided files
+- [ ] Run `npm install`
+- [ ] Add all environment variables to Secrets
+- [ ] Set up Google OAuth credentials
+- [ ] Update redirect URI in Google Console
+- [ ] Click Run
+- [ ] Visit app URL
+- [ ] Sign in with Google
+- [ ] Test adding a post
+- [ ] Verify it appears in Google Sheets
+- [ ] Test “Post Now” button
+- [ ] Verify workflow triggers
+
+-----
+
+## Troubleshooting
+
+**App won’t start:**
+
+- Check all env variables are set
+- Run `npm install` again
+- Check Replit console for errors
+
+**Can’t sign in:**
+
+- Verify OAuth credentials
+- Check redirect URI matches exactly
+- Enable Google Sheets API in Console
+
+**Content not saving:**
+
+- Verify Google Sheets ID is correct
+- Check Google Sheets API is enabled
+- Verify service account has access
+
+**Post Now doesn’t work:**
+
+- Verify n8n webhook URLs are correct
+- Check n8n workflows are active
+- Test webhooks directly with curl
+
+-----
+
+Ready to copy the files!
